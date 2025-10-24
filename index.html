@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        .dashboard {
+            max-width: 1200px;
+            margin: 20px auto;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #007bff;
+            margin-bottom: 40px;
+        }
+        
+        .kpi-cards {
+            display: flex;
+            justify-content: space-around;
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+        
+        .kpi-card {
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            text-align: center;
+            flex: 1;
+        }
+        
+        .kpi-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 1em;
+            color: #6c757d;
+        }
+        
+        .kpi-card p {
+            font-size: 2.2em;
+            font-weight: bold;
+            color: #28a745;
+        }
+        
+        .chart-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        
+        .chart-box {
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            flex: 1 1 calc(50% - 10px);
+            min-height: 400px;
+        }
+        
+        @media (max-width: 768px) {
+            .kpi-cards,
+            .chart-container {
+                flex-direction: column;
+            }
+            .chart-box {
+                flex: 1 1 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <h1>🚀 Administrator Dashboard</h1>
+
+        <div class="kpi-cards">
+            <div class="kpi-card">
+                <h3>Total Users (5 Days)</h3>
+                <p id="kpi-users">...</p>
+            </div>
+            <div class="kpi-card">
+                <h3>Avg Daily Sales</h3>
+                <p id="kpi-sales">...</p>
+            </div>
+            <div class="kpi-card">
+                <h3>Total Views (5 Days)</h3>
+                <p id="kpi-views">...</p>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <div class="chart-box">
+                <h2>Daily Users & Sales Trend (Line Chart)</h2>
+                <canvas id="lineChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h2>Overall Metric Distribution (Doughnut Chart)</h2>
+                <canvas id="doughnutChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api/dashboard/metrics';
+
+        async function loadDashboard() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+
+                // 1. Update KPI Cards
+                document.getElementById('kpi-users').textContent = data.totals.totalUsers.toLocaleString();
+                document.getElementById('kpi-sales').textContent = `$${data.totals.avgSales}`;
+                document.getElementById('kpi-views').textContent = data.totals.totalViews.toLocaleString();
+
+                // 2. Render Charts
+                renderLineChart(data.dailyMetrics);
+                renderDoughnutChart(data.summaryRatio);
+
+            } catch (error) {
+                console.error('Failed to load dashboard data:', error);
+                document.getElementById('kpi-users').textContent = 'Error fetching data';
+                document.getElementById('kpi-sales').textContent = 'Error';
+                document.getElementById('kpi-views').textContent = 'Error';
+            }
+        }
+
+        function renderLineChart(metrics) {
+            const ctx = document.getElementById('lineChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: metrics.labels, // Dates
+                    datasets: [{
+                        label: 'Daily Users',
+                        data: metrics.users,
+                        borderColor: '#007bff', // Blue
+                        backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                        fill: true,
+                        tension: 0.3
+                    }, {
+                        label: 'Daily Sales ($)',
+                        data: metrics.sales,
+                        borderColor: '#28a745', // Green
+                        backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                        fill: false,
+                        tension: 0.3,
+                        yAxisID: 'y1' // Use a different Y-axis if scale is drastically different
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Users'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: {
+                                drawOnChartArea: false
+                            }, // Only draw grid lines for the main Y axis
+                            title: {
+                                display: true,
+                                text: 'Sales ($)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderDoughnutChart(summary) {
+            const ctx = document.getElementById('doughnutChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: summary.labels,
+                    datasets: [{
+                        label: 'Total Metric Share',
+                        data: summary.data,
+                        backgroundColor: [
+                            '#007bff', // Blue (Users)
+                            '#28a745', // Green (Sales)
+                            '#ffc107' // Yellow (Views)
+                        ],
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+        }
+
+        loadDashboard(); // Initiate the dashboard load
+    </script>
+</body>
+
+</html>
